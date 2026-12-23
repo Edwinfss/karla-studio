@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6f2f4">
+<meta property="og:title" content="Karla Studio: agenda tu cita">
+<meta property="og:description" content="Mira precios y horas libres de maquillaje, cejas, pestañas y peinados.">
+<title>Karla Studio: agenda tu cita</title>
+<style>
+:root{color-scheme:light;--fondo:#f6f2f4;--papel:#fff;--tinta:#2d1822;--suave:#735d68;--linea:#e4d9de;--marca:#9c1f4d;--claro:#f8e3eb}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:auto;padding:24px 16px 60px}
+h1{font-size:30px;line-height:1.1;margin:0 0 6px;letter-spacing:-.02em}h2{font-size:20px;margin:30px 0 10px}h3{font-size:16px;margin:18px 0 8px}
+p{margin:6px 0}.suave{color:var(--suave)}
+button,input{font:inherit;color:inherit}
+button,a.b{cursor:pointer;min-height:46px;border-radius:10px;border:1px solid var(--linea);background:var(--papel);padding:10px 14px;font-weight:600}
+button:disabled{opacity:.5}
+.p{background:var(--marca)!important;border-color:var(--marca)!important;color:#fff;width:100%;display:block;text-align:center;text-decoration:none}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #dd8eac;outline-offset:2px}
+label{display:block;font-weight:600;margin:16px 0 6px}
+input:not([type=checkbox]){width:100%;min-width:0;min-height:48px;border:1px solid var(--linea);border-radius:10px;background:var(--papel);padding:10px 12px;-webkit-appearance:none}
+.serv{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;margin-bottom:8px;font-weight:500}
+.serv small{display:block;color:var(--suave)}.serv b{white-space:nowrap}
+.on{background:var(--claro);border-color:var(--marca)}
+.ops{display:flex;flex-wrap:wrap;gap:8px}
+.dias{display:flex;gap:6px;overflow-x:auto;padding:3px 3px 8px}
+.dias button{flex:0 0 60px;padding:7px 2px;font-size:13px;line-height:1.25;font-weight:500}.dias b{display:block;font-size:19px}
+.chk{display:flex;gap:12px;align-items:flex-start;font-weight:500}.chk input{width:24px;height:24px;flex:none;margin:0;accent-color:var(--marca)}
+.caja{background:var(--papel);border:1px solid var(--linea);border-radius:14px;padding:16px;margin:14px 0}
+.datos{white-space:pre-wrap;overflow-wrap:anywhere;font-weight:600;user-select:all}
+#msg{position:fixed;left:16px;right:16px;bottom:20px;max-width:528px;margin:auto;background:var(--tinta);color:#fff;padding:12px 16px;border-radius:10px}
+</style>
+</head>
+<body>
+<main id="app"><h1>Karla Studio</h1><p class="suave">Cargando horas libres…</p></main>
+<div id="msg" role="alert" hidden></div>
+<script>
+const API='https://evkldneuxwxgmpfrfgqr.supabase.co/functions/v1/reservas',TZ='America/Guayaquil';
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const usd=n=>'$'+Number(n).toFixed(2).replace('.00','');
+const precio=s=>s.precio_max?`${usd(s.precio)} a ${usd(s.precio_max)}`:usd(s.precio);
+const f=(o,d)=>new Intl.DateTimeFormat('es-EC',o).format(d);
+const horaDe=t=>f({timeZone:TZ,hour:'numeric',minute:'2-digit',hour12:true},new Date(t));
+const diaDe=t=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t));
+const med=d=>new Date(d+'T12:00Z'),mas=(d,n)=>{const x=med(d);x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const largo=d=>f({timeZone:'UTC',weekday:'long',day:'numeric',month:'long'},med(d));
+const dura=m=>m<60?`${m} min`:`${Math.floor(m/60)} h${m%60?` ${m%60} min`:''}`;
+let I=null,S={serv:[],dia:null,hora:null,nombre:'',tel:'',ok:false},reloj;
+const mem={leer(){try{return JSON.parse(localStorage.getItem('reserva'))}catch{return null}},guardar(v){try{v?localStorage.setItem('reserva',JSON.stringify(v)):localStorage.removeItem('reserva')}catch{}}};
+function aviso(t){const m=$('#msg');m.textContent=t;m.hidden=false;clearTimeout(aviso.t);aviso.t=setTimeout(()=>m.hidden=true,6000)}
+const eleg=()=>S.serv.map(i=>I.servicios.find(s=>s.id==i));
+function libres(d){
+  const dur=eleg().reduce((a,s)=>a+s.duracion_min,0)*6e4,r=[];if(!dur)return r;
+  const oc=I.ocupado.map(x=>[+new Date(x.inicio),+new Date(x.fin)]);
+  for(const h of I.horarios.filter(h=>h.dia_semana==med(d).getUTCDay())){
+    const fin=+new Date(`${d}T${h.cierra}-05:00`);
+    for(let t=+new Date(`${d}T${h.abre}-05:00`);t+dur<=fin;t+=9e5)if(t>Date.now()+72e5+6e4&&!oc.some(([a,b])=>a<t+dur&&b>t))r.push(t)}
+  return r.sort((a,b)=>a-b);
+}
+function pintar(){
+  const g={};I.servicios.forEach(s=>(g[s.categoria]??=[]).push(s));
+  const e=eleg(),ab=I.abono*e.length,x=$('.dias')?.scrollLeft||0;
+  let h=`<h1>Karla Studio</h1><p class="suave">Elige tu servicio y la hora que te quede mejor.</p><h2>¿Qué te quieres hacer?</h2>`;
+  for(const k in g)h+=`<h3>${esc(k)}</h3>`+g[k].map(s=>`<button class="serv ${S.serv.includes(s.id)?'on':''}" aria-pressed="${S.serv.includes(s.id)}" data-s="${s.id}"><span>${esc(s.nombre)}<small>${dura(s.duracion_min)}</small></span><b>${precio(s)}</b></button>`).join('');
+  if(e.length){
+    const dias=[];for(let i=0;i<30;i++){const d=mas(diaDe(Date.now()),i);if(libres(d).length)dias.push(d)}
+    if(!dias.includes(S.dia))S.dia=null;const ls=S.dia?libres(S.dia):[];if(!ls.includes(S.hora))S.hora=null;
+    h+=`<h2>¿Qué día?</h2>`+(dias.length?`<div class="dias">${dias.map(d=>`<button data-d="${d}" class="${d==S.dia?'on':''}" aria-label="${esc(largo(d))}">${f({timeZone:'UTC',weekday:'short'},med(d))}<b>${+d.slice(8)}</b>${f({timeZone:'UTC',month:'short'},med(d))}</button>`).join('')}</div>`:'<p>No hay horas libres este mes.</p>');
+    if(S.dia)h+=`<h2>¿A qué hora?</h2><p class="suave">${esc(largo(S.dia))}</p><div class="ops">${ls.map(t=>`<button data-h="${t}" aria-pressed="${t==S.hora}" class="${t==S.hora?'on':''}">${horaDe(t)}</button>`).join('')}</div>`;
+    if(S.hora)h+=`<h2>Tus datos</h2><label for="n">Nombre y apellido</label><input id="n" autocomplete="name" maxlength="60" value="${esc(S.nombre)}"><label for="t">Tu WhatsApp</label><input id="t" type="tel" autocomplete="tel" placeholder="09XXXXXXXX" value="${esc(S.tel)}">
+      <div class="caja"><p><b>Abono para confirmar: ${usd(ab)}</b></p><p>Son ${usd(I.abono)} por servicio y se descuentan del precio. Tienes ${I.minutos} minutos para enviarlo; si no, la hora se libera.</p></div>
+      <label class="chk"><input type="checkbox" id="k" ${S.ok?'checked':''}><span>Entiendo que si cambio la fecha, cancelo o no llego, pierdo el abono.</span></label><br><button class="p" id="r">Apartar mi hora</button>`;
+  }
+  app.innerHTML=h;const d=$('.dias');if(d)d.scrollLeft=x;
+}
+function apartada(r){
+  clearInterval(reloj);
+  const txt=`Hola Karla, soy ${r.nombre}. Aparté: ${r.servicios}, el ${largo(diaDe(r.inicio))} a las ${horaDe(r.inicio)} Te envío el comprobante del abono de ${usd(r.abono)}.`;
+  app.innerHTML=`<h1>Tu hora está apartada</h1><p id="q"></p><div class="caja"><p><b>${esc(largo(diaDe(r.inicio)))}, ${horaDe(r.inicio)}</b></p><p>${esc(r.servicios)}</p></div>
+  <h2>1. Abona ${usd(r.abono)}</h2><div class="caja"><p class="datos">${esc(r.datos_abono)}</p></div>
+  <h2>2. Envía el comprobante</h2><p>Se abre el WhatsApp de Karla con el mensaje listo. Adjunta ahí la foto.</p><br><a class="b p" target="_blank" rel="noopener" href="https://wa.me/${esc(r.whatsapp)}?text=${encodeURIComponent(txt)}">Enviar por WhatsApp</a>
+  <p class="suave"><br>Tu cita queda confirmada cuando Karla revise el abono y te responda.</p><br><button id="otra">Hacer otra reserva</button>`;
+  const tic=()=>{const m=Math.ceil((new Date(r.vence_en)-Date.now())/6e4);$('#q').textContent=m>0?`Te quedan ${m} minutos para enviar el comprobante.`:'El tiempo terminó. Si ya abonaste, escribe a Karla. Si no, haz otra reserva.'};
+  tic();reloj=setInterval(tic,15000);scrollTo(0,0);
+}
+async function cargar(){const x=await fetch(API);if(!x.ok)throw 0;I=await x.json()}
+async function reservar(b){
+  let tel=S.tel.replace(/\D/g,'');if(/^0\d{9}$/.test(tel))tel='593'+tel.slice(1);
+  if(S.nombre.trim().length<2)return aviso('Escribe tu nombre.');if(!/^\d{10,15}$/.test(tel))return aviso('Revisa tu número de WhatsApp.');
+  if(!S.ok)return aviso('Marca la casilla para aceptar la condición del abono.');
+  b.disabled=true;
+  try{
+    const x=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nombre:S.nombre.trim(),telefono:tel,servicios:S.serv,inicio:new Date(S.hora).toISOString()})}),j=await x.json();
+    if(!x.ok){aviso(j.error||'No se pudo apartar la hora.');await cargar().catch(()=>{});pintar();return}
+    const r={...j,nombre:S.nombre.trim(),servicios:eleg().map(s=>s.nombre).join(' y ')};mem.guardar(r);apartada(r);
+  }catch{aviso('Sin conexión. Intenta de nuevo.')}finally{b.disabled=false}
+}
+async function iniciar(){
+  const r=mem.leer();if(r&&new Date(r.vence_en)>Date.now()-36e5)return apartada(r);mem.guardar(null);
+  try{await cargar();if(!I.abierta){app.innerHTML='<h1>Karla Studio</h1><p>Muy pronto podrás agendar aquí. Mientras tanto, escríbele a Karla por WhatsApp.</p>';return}pintar()}
+  catch{app.innerHTML='<h1>Karla Studio</h1><p>No se pudo cargar. Revisa tu internet.</p><br><button class="p" id="re">Reintentar</button>'}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.s){const i=+b.dataset.s;if(S.serv.includes(i))S.serv=S.serv.filter(x=>x!=i);else if(S.serv.length<4)S.serv.push(i);else aviso('Puedes elegir hasta 4 servicios.');pintar()}
+  if(b.dataset.d){S.dia=b.dataset.d;pintar()}if(b.dataset.h){S.hora=+b.dataset.h;pintar()}
+  if(b.id=='r')reservar(b);if(b.id=='re')iniciar();if(b.id=='otra'){clearInterval(reloj);mem.guardar(null);S.serv=[];S.hora=null;S.ok=false;iniciar()}});
+document.addEventListener('input',e=>{const t=e.target;if(t.id=='n')S.nombre=t.value;if(t.id=='t')S.tel=t.value;if(t.id=='k')S.ok=t.checked});
+iniciar();
+</script>
+</body>
+</html>

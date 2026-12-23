@@ -17,13 +17,13 @@ main{max-width:560px;margin:auto;padding:calc(18px + env(safe-area-inset-top)) 1
 h1{font-size:28px;line-height:1.15;margin:0 0 16px;letter-spacing:-.02em}
 h2{font-size:18px;margin:26px 0 10px}
 p{margin:6px 0}.suave{color:var(--suave)}
-button,input,select{font:inherit;color:inherit}
+button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--linea);background:var(--papel);padding:9px 14px;font-weight:600}
 button:disabled{opacity:.5}
 button.p{background:var(--marca);border-color:var(--marca);color:#fff}
 button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #dd8eac;outline-offset:2px}
 label{display:block;font-weight:600;margin:16px 0 6px}
-input:not([type=checkbox]){width:100%;min-width:0;min-height:46px;border:1px solid var(--linea);border-radius:10px;background:var(--papel);padding:10px 12px;-webkit-appearance:none}
+input:not([type=checkbox]),textarea{width:100%;min-width:0;min-height:46px;border:1px solid var(--linea);border-radius:10px;background:var(--papel);padding:10px 12px;-webkit-appearance:none}
 .dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:10px 0 18px}
 .dias button{padding:7px 0;line-height:1.2;font-size:13px;background:none;border-color:transparent;position:relative}
 .dias b{display:block;font-size:18px}
@@ -55,7 +55,7 @@ dialog::backdrop{background:#2d182299}
 <body>
 <main id="app"><p class="suave">Cargando…</p></main>
 <nav id="nav" hidden>
-<button data-v="agenda">Agenda</button><button data-v="abonos">Abonos<span id="num" hidden></span></button><button data-v="nueva">Nueva cita</button><button data-v="ajustes">Precios</button>
+<button data-v="agenda">Agenda</button><button data-v="abonos">Abonos<span id="num" hidden></span></button><button data-v="nueva">Nueva cita</button><button data-v="ajustes">Ajustes</button>
 </nav>
 <div id="msg" role="status" hidden></div>
 <dialog id="dlg"></dialog>
@@ -92,7 +92,7 @@ async function cargar(){
 }
 async function hacer(f,ok){
   if(ocupado)return;ocupado=true;
-  try{await f();if(ok)aviso(ok)}catch(e){aviso(/fetch|network/i.test(e.message)?'Sin conexión. Intenta de nuevo.':e.message)}
+  try{await f();if(ok)aviso(ok)}catch(e){aviso(e.code=='23P01'?'Esa hora ya la tomó otra clienta.':/fetch|network|load failed/i.test(e.message)?'Sin conexión. Intenta de nuevo.':e.message)}
   try{await cargar()}catch(e){aviso('No se pudo actualizar. Revisa tu internet.')}
   ocupado=false;pintar();
 }
@@ -106,6 +106,7 @@ function tarjeta(c,conDia){
   const tel=String(c.clientas.telefono).replace(/\D/g,'');
   let b='';
   if(c.estado=='apartada')b=`<button class="p" data-a="recibi" data-id="${c.id}">Recibí los ${usd(c.abono_requerido)}</button><button data-a="cancelar" data-id="${c.id}">Cancelar</button>`;
+  if(c.estado=='vencida')b=`<button class="p" data-a="tarde" data-id="${c.id}">Sí abonó, confirmar</button>`;
   if(c.estado=='por_verificar')b=`<button class="p" data-a="verificar" data-id="${c.id}">Sí llegó, confirmar</button><button data-a="rechazar" data-id="${c.id}">No llegó</button>`;
   if(c.estado=='confirmada'){
     b=`<button class="p" data-a="atendida" data-id="${c.id}">Atendida</button>`;
@@ -116,7 +117,7 @@ function tarjeta(c,conDia){
   }
   return `<article class="cita"><div class="cab"><span class="hora">${conDia?esc(largo(diaDe(c.inicio)))+', ':''}${horaDe(c.inicio)} a ${horaDe(c.fin)}</span><span class="est ${c.estado}">${EST[c.estado]}</span></div>
   <p class="nom">${esc(c.clientas.nombre||'Sin nombre')}</p><p>${esc(c.servicios.nombre)}, ${pr}</p>
-  <p class="suave">${c.estado=='apartada'?`Se libera a las ${horaDe(c.vence_en)}`:c.estado=='confirmada'?`Abonó ${usd(ab)}. Falta cobrar ${saldo}`:''}</p>
+  <p class="suave">${c.estado=='apartada'?`${c.origen=='web'?'Reservó por la página. ':''}Se libera a las ${horaDe(c.vence_en)}`:c.estado=='confirmada'?`Abonó ${usd(ab)}. Falta cobrar ${saldo}`:''}</p>
   <div class="acc">${b}<a class="b" target="_blank" rel="noopener" href="https://wa.me/${tel}">WhatsApp</a></div></article>`;
 }
 function vAgenda(){
@@ -128,7 +129,8 @@ function vAgenda(){
 }
 function vAbonos(){
   const p=pend().sort((a,b)=>(a.estado=='apartada')-(b.estado=='apartada'));
-  return `<h1>Abonos por confirmar</h1><p class="suave">Revisa primero en tu banco que el dinero llegó. Sin eso, la cita no queda confirmada.</p><br>`+(p.map(c=>tarjeta(c,true)).join('')||'<p>No tienes abonos pendientes.</p>');
+  return `<h1>Abonos por confirmar</h1><p class="suave">Revisa primero en tu banco que el dinero llegó. Sin eso, la cita no queda confirmada.</p><br>`+(p.map(c=>tarjeta(c,true)).join('')||'<p>No tienes abonos pendientes.</p>')+
+  (v=>v.length?`<h2>Se les pasó el tiempo</h2><p class="suave">Sus horas ya están libres. Si alguna sí abonó, confírmala aquí.</p>${v.map(c=>tarjeta(c,true)).join('')}`:'')(D.citas.filter(c=>c.estado=='vencida'&&new Date(c.inicio)>new Date()&&new Date(c.vence_en)>Date.now()-1728e5));
 }
 const elegidos=()=>N.serv.map(id=>D.servicios.find(s=>s.id==id)).filter(Boolean);
 function libres(){
@@ -151,8 +153,15 @@ function vNueva(){
   <label class="chk"><input type="checkbox" id="np" ${N.pago?'checked':''}> Ya recibí el abono${e.length?' de '+usd(ab):''}</label>
   <p class="suave">Sin abono, la hora queda apartada solo ${D.conf.minutos_apartado} minutos.</p><br><button class="p" style="width:100%" data-a="guardar">Guardar cita</button>`;
 }
+const LINK='https://edwinfss.github.io/karla-studio/reservar.html';
+const bienvenida=()=>`Hola, gracias por escribir a Karla Studio 💕 Mira precios y horas libres, y agenda tu cita aquí: ${LINK}`;
 function vAjustes(){
-  return `<h1>Precios y días libres</h1>${D.servicios.map(s=>`<div class="lis"><span>${esc(s.nombre)}<br><small class="suave">${s.duracion_min} min</small></span><span>${precio(s)} <button data-a="editar" data-id="${s.id}">Cambiar</button></span></div>`).join('')}
+  const listo=D.conf.whatsapp&&D.conf.datos_abono;
+  return `<h1>Ajustes</h1><h2>Página de reservas</h2><p class="suave">${listo?'Está abierta. Las clientas ya pueden apartar horas.':'Está cerrada. Completa estos datos para abrirla.'}</p>
+  <label for="cw">Tu WhatsApp</label><input id="cw" type="tel" placeholder="09XXXXXXXX" value="${esc(D.conf.whatsapp||'')}">
+  <label for="cd">Datos para recibir el abono</label><textarea id="cd" rows="4" maxlength="600" placeholder="Banco, tipo y número de cuenta, nombre">${esc(D.conf.datos_abono||'')}</textarea>
+  <p class="suave">La clienta los ve al apartar una hora.</p><div class="acc"><button class="p" data-a="guardarConf">Guardar</button>${listo?`<button data-a="copiar">Copiar mensaje de bienvenida</button><a class="b" target="_blank" rel="noopener" href="${LINK}">Ver página</a>`:''}</div>
+  <h2>Precios</h2>${D.servicios.map(s=>`<div class="lis"><span>${esc(s.nombre)}<br><small class="suave">${s.duracion_min} min</small></span><span>${precio(s)} <button data-a="editar" data-id="${s.id}">Cambiar</button></span></div>`).join('')}
   <h2>Días que no atiendes</h2>${D.bloqueos.map(b=>`<div class="lis"><span>${esc(largo(diaDe(b.inicio)))}</span><button data-a="quitar" data-id="${b.id}">Quitar</button></div>`).join('')||'<p class="suave">No has marcado ninguno.</p>'}
   <label for="bd">Marcar un día libre</label><div class="fila"><input type="date" id="bd" min="${diaDe(Date.now())}"><button data-a="bloquear">Marcar</button></div>
   <br><br><button data-a="salir">Cerrar sesión</button>`;
@@ -233,6 +242,11 @@ const A={
     hacer(()=>q(db.from('bloqueos').insert({inicio:inst(d,'00:00:00').toISOString(),fin:inst(mas(d,1),'00:00:00').toISOString(),motivo:'Día libre'})),n?`Marcado. Ojo: ese día ya tienes ${n} cita(s).`:'Día libre marcado.')},
   quitar:b=>hacer(()=>q(db.from('bloqueos').delete().eq('id',b.dataset.id)),'Quitado.'),
   salir:async()=>{await db.auth.signOut();login()},
+  guardarConf:()=>{let w=$('#cw').value.replace(/\D/g,'');if(/^0\d{9}$/.test(w))w='593'+w.slice(1);const d=$('#cd').value.trim();
+    if(!/^\d{10,15}$/.test(w))return aviso('Revisa el número de WhatsApp.');if(!d)return aviso('Escribe los datos para el abono.');
+    hacer(()=>q(db.from('configuracion').update({whatsapp:w,datos_abono:d}).eq('id',true)),'Guardado. La página está abierta.')},
+  copiar:async()=>{try{await navigator.clipboard.writeText(bienvenida());aviso('Copiado. Pégalo en WhatsApp Business.')}catch{preguntar(`<h2>Copia este mensaje</h2><p>${esc(bienvenida())}</p>`,()=>{})}},
+  tarde:(b,c)=>preguntar(`<h2>¿Ya viste los ${usd(c.abono_requerido)} en tu cuenta?</h2><p>El tiempo ya pasó, pero si la hora sigue libre, la cita de ${esc(c.clientas.nombre)} quedará confirmada.</p>`,()=>hacer(async()=>{await cambiar(c.id,{estado:'apartada',vence_en:new Date(Date.now()+6e5).toISOString()});await cobrar(c)},'Cita confirmada.')),
   activar,volver:login,
   reintentar:iniciar
 };
