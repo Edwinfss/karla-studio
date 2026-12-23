@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 
-// Agente de WhatsApp de Karla Studio.
+// Agente de WhatsApp de KV Studio.
 //  - YCloud entrega los mensajes aqui (se verifica su firma).
 //  - La app de Karla usa "probar", "reiniciar", "avisar" y "estado" con su sesion.
 // Las claves viven cifradas en Supabase (Vault o secretos), nunca en este archivo.
@@ -85,7 +85,9 @@ const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', '
 function instrucciones(c: any) {
   const serv = c.servicios.map((s: any) => `- id ${s.id}: ${s.categoria}, ${s.nombre}. ${s.precio_max ? `${usd(s.precio)} a ${usd(s.precio_max)}, según el cabello` : usd(s.precio)}. ${s.minutos} min.`).join('\n');
   const hor = c.horarios.map((h: any) => `${DIAS[h.dia]} ${h.abre.slice(0, 5)} a ${h.cierra.slice(0, 5)}`).join('; ');
-  return `Eres el asistente virtual de Karla Studio, el negocio de Karla en Ecuador: maquillaje, cejas, pestañas y peinados. Atiendes su WhatsApp.
+  return `Eres el asistente virtual de KV Studio, el negocio de Karla en Ecuador: maquillaje, cejas, pestañas y peinados. Atiendes su WhatsApp.
+
+Nombres: el negocio se llama siempre *KV Studio*. A la dueña llámala solo "Karla", sin apellido ni título, por ejemplo: "Ya le avisé a Karla". Si en mensajes anteriores aparece otro nombre del negocio, ignóralo.
 
 Estilo: español cercano y respetuoso, mensajes cortos como en un chat (una a cuatro líneas), sin títulos ni tablas. Para resaltar usa *un asterisco*, como en WhatsApp. Un emoji como máximo. Haz una sola pregunta a la vez. Si te preguntan, di que eres un asistente virtual; nunca digas que eres Karla.
 
@@ -295,7 +297,7 @@ async function acciones(req: Request) {
       && v?.ultimo_entrante && Date.now() - Date.parse(v.ultimo_entrante) < 23.5 * 36e5;
     if (!puede) return resp(200, { enviado: false });
     const cuando = new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(c.inicio));
-    const t = `¡Listo! Karla recibió tu abono y tu cita está *confirmada*: ${c.servicios.nombre}, ${cuando}. Te esperamos 💕`;
+    const t = `¡Listo! Karla recibió tu abono y tu cita en KV Studio está *confirmada*: ${c.servicios.nombre}, ${cuando}. Te esperamos 💕`;
     try {
       const w = await enviar(k.whatsapp, tel, t);
       await rpc('agente_recibir', { p_tel: tel, p_nombre: null, p_wamid: w, p_rol: 'agente', p_texto: t });

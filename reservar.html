@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f6f2f4">
-<meta property="og:title" content="Karla Studio: agenda tu cita">
+<meta property="og:title" content="KV Studio: agenda tu cita">
 <meta property="og:description" content="Mira precios y horas libres de maquillaje, cejas, pestañas y peinados.">
-<title>Karla Studio: agenda tu cita</title>
+<title>KV Studio: agenda tu cita</title>
 <style>
 :root{color-scheme:light;--fondo:#f6f2f4;--papel:#fff;--tinta:#2d1822;--suave:#735d68;--linea:#e4d9de;--marca:#9c1f4d;--claro:#f8e3eb}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -34,7 +34,7 @@ input:not([type=checkbox]){width:100%;min-width:0;min-height:48px;border:1px sol
 </style>
 </head>
 <body>
-<main id="app"><h1>Karla Studio</h1><p class="suave">Cargando horas libres…</p></main>
+<main id="app"><h1>KV Studio</h1><p class="suave">Cargando horas libres…</p></main>
 <div id="msg" role="alert" hidden></div>
 <script>
 const API='https://evkldneuxwxgmpfrfgqr.supabase.co/functions/v1/reservas',TZ='America/Guayaquil';
@@ -63,7 +63,7 @@ function libres(d){
 function pintar(){
   const g={};I.servicios.forEach(s=>(g[s.categoria]??=[]).push(s));
   const e=eleg(),ab=I.abono*e.length,x=$('.dias')?.scrollLeft||0;
-  let h=`<h1>Karla Studio</h1><p class="suave">Elige tu servicio y la hora que te quede mejor.</p><h2>¿Qué te quieres hacer?</h2>`;
+  let h=`<h1>KV Studio</h1><p class="suave">Elige tu servicio y la hora que te quede mejor.</p><h2>¿Qué te quieres hacer?</h2>`;
   for(const k in g)h+=`<h3>${esc(k)}</h3>`+g[k].map(s=>`<button class="serv ${S.serv.includes(s.id)?'on':''}" aria-pressed="${S.serv.includes(s.id)}" data-s="${s.id}"><span>${esc(s.nombre)}<small>${dura(s.duracion_min)}</small></span><b>${precio(s)}</b></button>`).join('');
   if(e.length){
     const dias=[];for(let i=0;i<30;i++){const d=mas(diaDe(Date.now()),i);if(libres(d).length)dias.push(d)}
@@ -100,8 +100,8 @@ async function reservar(b){
 }
 async function iniciar(){
   const r=mem.leer();if(r&&new Date(r.vence_en)>Date.now()-36e5)return apartada(r);mem.guardar(null);
-  try{await cargar();if(!I.abierta){app.innerHTML='<h1>Karla Studio</h1><p>Muy pronto podrás agendar aquí. Mientras tanto, escríbele a Karla por WhatsApp.</p>';return}pintar()}
-  catch{app.innerHTML='<h1>Karla Studio</h1><p>No se pudo cargar. Revisa tu internet.</p><br><button class="p" id="re">Reintentar</button>'}
+  try{await cargar();if(!I.abierta){app.innerHTML='<h1>KV Studio</h1><p>Muy pronto podrás agendar aquí. Mientras tanto, escríbele a Karla por WhatsApp.</p>';return}pintar()}
+  catch{app.innerHTML='<h1>KV Studio</h1><p>No se pudo cargar. Revisa tu internet.</p><br><button class="p" id="re">Reintentar</button>'}
 }
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.s){const i=+b.dataset.s;if(S.serv.includes(i))S.serv=S.serv.filter(x=>x!=i);else if(S.serv.length<4)S.serv.push(i);else aviso('Puedes elegir hasta 4 servicios.');pintar()}

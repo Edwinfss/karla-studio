@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Karla Studio">
+<meta name="apple-mobile-web-app-title" content="KV Studio">
 <meta name="theme-color" content="#f6f2f4">
-<title>Karla Studio</title>
+<title>KV Studio</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
 <style>
 :root{color-scheme:light;--fondo:#f6f2f4;--papel:#fff;--tinta:#2d1822;--suave:#735d68;--linea:#e4d9de;--marca:#9c1f4d;--claro:#f8e3eb;--ok:#1d6b4a;--okc:#dff1e8;--av:#875300;--avc:#fbedd2}
@@ -114,7 +114,7 @@ function tarjeta(c,conDia){
     b=`<button class="p" data-a="atendida" data-id="${c.id}">Atendida</button>`;
     b+=new Date(c.inicio)<new Date()?`<button data-a="falto" data-id="${c.id}">No asistió</button>`:`<button data-a="cancelar" data-id="${c.id}">Cancelar</button>`;
     const z=t=>new Date(t).toISOString().replace(/[-:]|\.\d+/g,'');
-    const u='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:`${c.servicios.nombre} - ${c.clientas.nombre||tel}`,dates:z(c.inicio)+'/'+z(c.fin),details:'Karla Studio'});
+    const u='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:`${c.servicios.nombre} - ${c.clientas.nombre||tel}`,dates:z(c.inicio)+'/'+z(c.fin),details:'KV Studio'});
     b+=`<a class="b" target="_blank" rel="noopener" href="${esc(u)}">Al calendario</a>`;
   }
   return `<article class="cita"><div class="cab"><span class="hora">${conDia?esc(largo(diaDe(c.inicio)))+', ':''}${horaDe(c.inicio)} a ${horaDe(c.fin)}</span><span class="est ${c.estado}">${EST[c.estado]}</span></div>
@@ -179,7 +179,7 @@ function vAgente(){
   <div id="ch">${charla.map(x=>`<p class="glo ${x.yo?'yo':''}">${esc(x.t)}</p>`).join('')}</div><div class="fila"><input id="ct" aria-label="Mensaje de prueba" autocomplete="off" placeholder="Hola, ¿cuánto cuestan las pestañas?"><button style="flex:0 0 auto" class="p" data-a="probar">Enviar</button></div><div class="acc"><button data-a="reiniciar">Reiniciar prueba</button></div>`;
 }
 const LINK='https://edwinfss.github.io/karla-studio/reservar.html';
-const bienvenida=()=>`Hola, gracias por escribir a Karla Studio 💕 Mira precios y horas libres, y agenda tu cita aquí: ${LINK}`;
+const bienvenida=()=>`Hola, gracias por escribir a KV Studio 💕 Mira precios y horas libres, y agenda tu cita aquí: ${LINK}`;
 function vAjustes(){
   const listo=D.conf.whatsapp&&D.conf.datos_abono;
   return `<h1>Ajustes</h1><h2>Página de reservas</h2><p class="suave">${listo?'Está abierta. Las clientas ya pueden apartar horas.':'Está cerrada. Completa estos datos para abrirla.'}</p>
@@ -198,7 +198,7 @@ function pintar(){
 }
 function login(){
   D=null;$('#nav').hidden=true;
-  app.innerHTML=`<form id="fl"><h1>Karla Studio</h1><p class="suave">Entra para ver tus citas.</p><label for="le">Correo</label><input id="le" type="email" autocomplete="username" required><label for="lc">Contraseña</label><input id="lc" type="password" autocomplete="current-password" required><br><br><button class="p" style="width:100%">Entrar</button></form><br><button style="width:100%" data-a="activar">Es mi primera vez: crear contraseña</button>`;
+  app.innerHTML=`<form id="fl"><h1>KV Studio</h1><p class="suave">Entra para ver tus citas.</p><label for="le">Correo</label><input id="le" type="email" autocomplete="username" required><label for="lc">Contraseña</label><input id="lc" type="password" autocomplete="current-password" required><br><br><button class="p" style="width:100%">Entrar</button></form><br><button style="width:100%" data-a="activar">Es mi primera vez: crear contraseña</button>`;
   $('#fl').onsubmit=async e=>{e.preventDefault();const b=e.submitter||$('#fl button');b.disabled=true;
     try{const {error}=await db.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lc').value});
       if(error)aviso(/invalid/i.test(error.message)?'Correo o contraseña incorrectos.':'No se pudo entrar. Revisa tu internet.');else await iniciar()}
