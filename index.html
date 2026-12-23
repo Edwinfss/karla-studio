@@ -40,13 +40,14 @@ input:not([type=checkbox]),textarea{width:100%;min-width:0;min-height:46px;borde
 a.b{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--linea);border-radius:10px;padding:9px 14px;font-weight:600;color:var(--tinta);text-decoration:none}
 .ops{display:flex;flex-wrap:wrap;gap:8px}
 .ops button{font-weight:500}.ops button.on{background:var(--claro);border-color:var(--marca);color:var(--marca);font-weight:700}
+.glo{background:var(--papel);border:1px solid var(--linea);border-radius:12px;padding:10px 12px;max-width:85%;width:fit-content;white-space:pre-wrap;overflow-wrap:anywhere}.glo.yo{background:var(--claro);margin-left:auto}
 .chk{display:flex;gap:10px;align-items:center;font-weight:500;min-height:44px}.chk input{width:22px;height:22px;accent-color:var(--marca)}
 .lis{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--linea)}
 .lis span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
 nav{position:fixed;inset:auto 0 0;background:var(--papel);border-top:1px solid var(--linea);padding:6px 8px calc(6px + env(safe-area-inset-bottom));display:flex;justify-content:center}
 nav button{flex:1;max-width:140px;border:0;background:none;color:var(--suave);font-size:14px;padding:8px 2px}
 nav button.on{color:var(--marca);background:var(--claro)}
-#num{background:var(--marca);color:#fff;border-radius:9px;padding:0 6px;font-size:12px;margin-left:4px}
+#num,#nch{background:var(--marca);color:#fff;border-radius:9px;padding:0 6px;font-size:12px;margin-left:4px}
 #msg{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:528px;margin:auto;background:var(--tinta);color:#fff;padding:12px 16px;border-radius:10px;z-index:9}
 dialog{border:0;border-radius:16px;padding:20px;width:min(420px,calc(100vw - 32px));color:inherit}
 dialog::backdrop{background:#2d182299}
@@ -55,7 +56,7 @@ dialog::backdrop{background:#2d182299}
 <body>
 <main id="app"><p class="suave">Cargando…</p></main>
 <nav id="nav" hidden>
-<button data-v="agenda">Agenda</button><button data-v="abonos">Abonos<span id="num" hidden></span></button><button data-v="nueva">Nueva cita</button><button data-v="ajustes">Ajustes</button>
+<button data-v="agenda">Agenda</button><button data-v="abonos">Abonos<span id="num" hidden></span></button><button data-v="nueva">Nueva</button><button data-v="chats">Chats<span id="nch" hidden></span></button><button data-v="ajustes">Ajustes</button>
 </nav>
 <div id="msg" role="status" hidden></div>
 <dialog id="dlg"></dialog>
@@ -82,13 +83,14 @@ async function q(p){const {data,error}=await p;if(error)throw error;return data}
 async function cargar(){
   await q(db.rpc('liberar_vencidas'));
   const desde=inst(mas(lunes(dia<diaDe(Date.now())?dia:diaDe(Date.now())),-7),'00:00:00').toISOString();
-  const [citas,servicios,horarios,bloqueos,conf]=await Promise.all([
+  const [citas,servicios,horarios,bloqueos,conf,chats]=await Promise.all([
     q(db.from('citas').select('*,clientas(nombre,telefono),servicios(nombre,precio_max),abonos(id,monto,estado,comprobante)').gte('inicio',desde).order('inicio')),
     q(db.from('servicios').select('*').eq('activo',true).order('id')),
     q(db.from('horarios').select('*')),
     q(db.from('bloqueos').select('*').gte('fin',new Date().toISOString()).order('inicio')),
-    q(db.from('configuracion').select('*').single())]);
-  D={citas,servicios,horarios,bloqueos,conf};
+    q(db.from('configuracion').select('*').single()),
+    q(db.from('conversaciones').select('*').neq('telefono','0000000000').order('actualizada',{ascending:false}).limit(60))]);
+  D={citas,servicios,horarios,bloqueos,conf,chats};
 }
 async function hacer(f,ok){
   if(ocupado)return;ocupado=true;
@@ -117,7 +119,7 @@ function tarjeta(c,conDia){
   }
   return `<article class="cita"><div class="cab"><span class="hora">${conDia?esc(largo(diaDe(c.inicio)))+', ':''}${horaDe(c.inicio)} a ${horaDe(c.fin)}</span><span class="est ${c.estado}">${EST[c.estado]}</span></div>
   <p class="nom">${esc(c.clientas.nombre||'Sin nombre')}</p><p>${esc(c.servicios.nombre)}, ${pr}</p>
-  <p class="suave">${c.estado=='apartada'?`${c.origen=='web'?'Reservó por la página. ':''}Se libera a las ${horaDe(c.vence_en)}`:c.estado=='confirmada'?`Abonó ${usd(ab)}. Falta cobrar ${saldo}`:''}</p>
+  <p class="suave">${c.estado=='apartada'?`${c.origen=='web'?'Reservó por la página. ':c.origen=='whatsapp'?'Agendó por WhatsApp. ':''}Se libera a las ${horaDe(c.vence_en)}`:c.estado=='confirmada'?`Abonó ${usd(ab)}. Falta cobrar ${saldo}`:''}</p>
   <div class="acc">${b}<a class="b" target="_blank" rel="noopener" href="https://wa.me/${tel}">WhatsApp</a></div></article>`;
 }
 function vAgenda(){
@@ -153,6 +155,28 @@ function vNueva(){
   <label class="chk"><input type="checkbox" id="np" ${N.pago?'checked':''}> Ya recibí el abono${e.length?' de '+usd(ab):''}</label>
   <p class="suave">Sin abono, la hora queda apartada solo ${D.conf.minutos_apartado} minutos.</p><br><button class="p" style="width:100%" data-a="guardar">Guardar cita</button>`;
 }
+const MODOS={apagado:'Apagado',prueba:'Solo números de prueba',activo:'Activo con todas'};
+let charla=[],claves=null;
+async function agente(b){
+  const {data:{session}}=await db.auth.getSession();
+  const x=await fetch(URL_DB+'/functions/v1/agente',{method:'POST',headers:{'Content-Type':'application/json',apikey:CLAVE,Authorization:'Bearer '+session?.access_token},body:JSON.stringify(b)}),j=await x.json().catch(()=>({}));
+  if(!x.ok)throw new Error(j.error||'El asistente no respondió.');return j;
+}
+const avisarCita=async c=>{try{const j=await agente({accion:'avisar',cita:c.id});aviso(j.enviado?'Cita confirmada. Ya se le avisó por WhatsApp.':'Cita confirmada. Avísale tú por WhatsApp.')}catch{aviso('Cita confirmada. Avísale tú por WhatsApp.')}};
+function vChats(){
+  const f=c=>{const pau=c.pausada_hasta&&new Date(c.pausada_hasta)>new Date();return `<article class="cita"><p class="nom">${esc(c.nombre||'+'+c.telefono)}</p><p class="suave">${c.silenciada?'El asistente nunca responde aquí':pau?'Respondes tú hasta las '+horaDe(c.pausada_hasta):'Responde el asistente'}</p>${c.atencion?`<p><b>${esc(c.atencion)}</b></p>`:''}
+  <div class="acc"><a class="b" target="_blank" rel="noopener" href="https://wa.me/${esc(c.telefono)}">Abrir chat</a>${c.silenciada||pau||c.atencion?`<button data-a="chatOn" data-t="${esc(c.telefono)}">Que siga el asistente</button>`:''}${c.silenciada?'':`<button data-a="chatOff" data-t="${esc(c.telefono)}">No responder aquí</button>`}</div></article>`};
+  const at=D.chats.filter(c=>c.atencion),ot=D.chats.filter(c=>!c.atencion);
+  return `<h1>Chats</h1>${at.length?`<h2>Te necesitan</h2>${at.map(f).join('')}`:''}<h2>Todos</h2>${ot.map(f).join('')||'<p class="suave">Aquí verás los chats cuando el asistente esté conectado.</p>'}`;
+}
+function vAgente(){
+  const m=D.conf.agente_modo;
+  return `<h2>Asistente de WhatsApp</h2><p class="suave">${claves?`Clave de Claude: ${claves.claude?'lista':'falta'}. Conexión con YCloud: ${claves.ycloud?'lista':'falta'}.`:'Revisando la conexión…'}</p>
+  <div class="ops">${Object.entries(MODOS).map(([k,v])=>`<button data-a="modo" data-m="${k}" aria-pressed="${k==m}" class="${k==m?'on':''}">${v}</button>`).join('')}</div>
+  <label for="np1">Números de prueba, separados por coma</label><input id="np1" type="text" inputmode="tel" value="${esc(D.conf.numeros_prueba.join(', '))}"><div class="acc"><button data-a="numeros">Guardar números</button></div>
+  <h2>Probar el asistente</h2><p class="suave">Escríbele como si fueras una clienta. No se envía nada por WhatsApp.</p>
+  <div id="ch">${charla.map(x=>`<p class="glo ${x.yo?'yo':''}">${esc(x.t)}</p>`).join('')}</div><div class="fila"><input id="ct" aria-label="Mensaje de prueba" autocomplete="off" placeholder="Hola, ¿cuánto cuestan las pestañas?"><button style="flex:0 0 auto" class="p" data-a="probar">Enviar</button></div><div class="acc"><button data-a="reiniciar">Reiniciar prueba</button></div>`;
+}
 const LINK='https://edwinfss.github.io/karla-studio/reservar.html';
 const bienvenida=()=>`Hola, gracias por escribir a Karla Studio 💕 Mira precios y horas libres, y agenda tu cita aquí: ${LINK}`;
 function vAjustes(){
@@ -161,15 +185,15 @@ function vAjustes(){
   <label for="cw">Tu WhatsApp</label><input id="cw" type="tel" placeholder="09XXXXXXXX" value="${esc(D.conf.whatsapp||'')}">
   <label for="cd">Datos para recibir el abono</label><textarea id="cd" rows="4" maxlength="600" placeholder="Banco, tipo y número de cuenta, nombre">${esc(D.conf.datos_abono||'')}</textarea>
   <p class="suave">La clienta los ve al apartar una hora.</p><div class="acc"><button class="p" data-a="guardarConf">Guardar</button>${listo?`<button data-a="copiar">Copiar mensaje de bienvenida</button><a class="b" target="_blank" rel="noopener" href="${LINK}">Ver página</a>`:''}</div>
-  <h2>Precios</h2>${D.servicios.map(s=>`<div class="lis"><span>${esc(s.nombre)}<br><small class="suave">${s.duracion_min} min</small></span><span>${precio(s)} <button data-a="editar" data-id="${s.id}">Cambiar</button></span></div>`).join('')}
+  ${vAgente()}<h2>Precios</h2>${D.servicios.map(s=>`<div class="lis"><span>${esc(s.nombre)}<br><small class="suave">${s.duracion_min} min</small></span><span>${precio(s)} <button data-a="editar" data-id="${s.id}">Cambiar</button></span></div>`).join('')}
   <h2>Días que no atiendes</h2>${D.bloqueos.map(b=>`<div class="lis"><span>${esc(largo(diaDe(b.inicio)))}</span><button data-a="quitar" data-id="${b.id}">Quitar</button></div>`).join('')||'<p class="suave">No has marcado ninguno.</p>'}
   <label for="bd">Marcar un día libre</label><div class="fila"><input type="date" id="bd" min="${diaDe(Date.now())}"><button data-a="bloquear">Marcar</button></div>
   <br><br><button data-a="salir">Cerrar sesión</button>`;
 }
 function pintar(){
-  $('#nav').hidden=false;const n=pend().length;$('#num').hidden=!n;$('#num').textContent=n;
+  $('#nav').hidden=false;const n=pend().length;$('#num').hidden=!n;$('#num').textContent=n;const m=D.chats.filter(c=>c.atencion).length;$('#nch').hidden=!m;$('#nch').textContent=m;
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==vista));
-  app.innerHTML={agenda:vAgenda,abonos:vAbonos,nueva:vNueva,ajustes:vAjustes}[vista]();
+  app.innerHTML={agenda:vAgenda,abonos:vAbonos,nueva:vNueva,chats:vChats,ajustes:vAjustes}[vista]();
 }
 function login(){
   D=null;$('#nav').hidden=true;
@@ -228,8 +252,8 @@ const A={
   serv:b=>{const i=+b.dataset.id;N.serv=N.serv.includes(i)?N.serv.filter(x=>x!=i):[...N.serv,i];pintar()},
   hora:b=>{N.hora=+b.dataset.t;pintar()},
   guardar,
-  recibi:(b,c)=>preguntar(`<h2>¿Ya viste los ${usd(c.abono_requerido)} en tu cuenta?</h2><p>La cita de ${esc(c.clientas.nombre)} quedará confirmada.</p>`,()=>hacer(()=>cobrar(c),'Cita confirmada.')),
-  verificar:(b,c)=>preguntar(`<h2>¿Ya viste el dinero en tu cuenta?</h2><p>La cita de ${esc(c.clientas.nombre)} quedará confirmada.</p>`,()=>hacer(()=>q(db.rpc('confirmar_abono',{p_abono_id:c.abonos.find(a=>a.estado=='pendiente').id})),'Cita confirmada.')),
+  recibi:(b,c)=>preguntar(`<h2>¿Ya viste los ${usd(c.abono_requerido)} en tu cuenta?</h2><p>La cita de ${esc(c.clientas.nombre)} quedará confirmada.</p>`,()=>hacer(async()=>{await cobrar(c);await avisarCita(c)})),
+  verificar:(b,c)=>preguntar(`<h2>¿Ya viste el dinero en tu cuenta?</h2><p>La cita de ${esc(c.clientas.nombre)} quedará confirmada.</p>`,()=>hacer(()=>q(db.rpc('confirmar_abono',{p_abono_id:c.abonos.find(a=>a.estado=='pendiente').id})).then(()=>avisarCita(c)))),
   rechazar:(b,c)=>preguntar(`<h2>¿El dinero no llegó?</h2><p>La cita se cancela y la hora queda libre.</p>`,()=>hacer(()=>q(db.rpc('rechazar_abono',{p_abono_id:c.abonos.find(a=>a.estado=='pendiente').id})),'La hora quedó libre.')),
   cancelar:(b,c)=>preguntar(`<h2>¿Cancelar esta cita?</h2><p>La hora queda libre.${abonado(c)?` La clienta pierde el abono de ${usd(abonado(c))}.`:''}</p>`,()=>hacer(()=>cambiar(c.id,{estado:'cancelada'}),'Cita cancelada.')),
   falto:(b,c)=>preguntar(`<h2>¿La clienta no asistió?</h2><p>Pierde el abono de ${usd(abonado(c))}.</p>`,()=>hacer(()=>cambiar(c.id,{estado:'no_asistio'}),'Guardado.')),
@@ -242,20 +266,29 @@ const A={
     hacer(()=>q(db.from('bloqueos').insert({inicio:inst(d,'00:00:00').toISOString(),fin:inst(mas(d,1),'00:00:00').toISOString(),motivo:'Día libre'})),n?`Marcado. Ojo: ese día ya tienes ${n} cita(s).`:'Día libre marcado.')},
   quitar:b=>hacer(()=>q(db.from('bloqueos').delete().eq('id',b.dataset.id)),'Quitado.'),
   salir:async()=>{await db.auth.signOut();login()},
+  chatOn:b=>hacer(()=>q(db.from('conversaciones').update({silenciada:false,pausada_hasta:null,atencion:null}).eq('telefono',b.dataset.t)),'El asistente vuelve a responder aquí.'),
+  chatOff:b=>hacer(()=>q(db.from('conversaciones').update({silenciada:true,atencion:null}).eq('telefono',b.dataset.t)),'El asistente no responderá en este chat.'),
+  modo:b=>{const m=b.dataset.m;if(m==D.conf.agente_modo)return;const f=()=>hacer(()=>q(db.from('configuracion').update({agente_modo:m}).eq('id',true)),'Asistente: '+MODOS[m]+'.');
+    if(m=='activo')preguntar('<h2>¿Activarlo con todas?</h2><p>Responderá a cualquiera que escriba a este número. En los chats de familia o amistades, marca antes "No responder aquí".</p>',f);else f()},
+  numeros:()=>{const l=$('#np1').value.split(',').map(x=>x.replace(/\D/g,'')).filter(Boolean).map(x=>/^0\d{9}$/.test(x)?'593'+x.slice(1):x);if(l.some(x=>!/^\d{10,15}$/.test(x)))return aviso('Revisa los números.');hacer(()=>q(db.from('configuracion').update({numeros_prueba:l}).eq('id',true)),'Números guardados.')},
+  probar:async b=>{const t=$('#ct').value.trim();if(!t||b.disabled)return;charla.push({yo:true,t});b.disabled=true;$('#ct').value='';$('#ch').insertAdjacentHTML('beforeend',`<p class="glo yo">${esc(t)}</p><p class="glo suave" id="esc">Escribiendo…</p>`);
+    try{const j=await agente({accion:'probar',texto:t});charla.push({t:j.texto||'('+j.nota+')'})}catch(e){charla.push({t:'('+e.message+')'})}
+    await cargar().catch(()=>{});if(vista=='ajustes'){pintar();$('#ct').scrollIntoView({block:'center'})}},
+  reiniciar:async()=>{try{await agente({accion:'reiniciar'});charla=[];await cargar();pintar();aviso('Prueba reiniciada.')}catch(e){aviso(e.message)}},
   guardarConf:()=>{let w=$('#cw').value.replace(/\D/g,'');if(/^0\d{9}$/.test(w))w='593'+w.slice(1);const d=$('#cd').value.trim();
     if(!/^\d{10,15}$/.test(w))return aviso('Revisa el número de WhatsApp.');if(!d)return aviso('Escribe los datos para el abono.');
     hacer(()=>q(db.from('configuracion').update({whatsapp:w,datos_abono:d}).eq('id',true)),'Guardado. La página está abierta.')},
   copiar:async()=>{try{await navigator.clipboard.writeText(bienvenida());aviso('Copiado. Pégalo en WhatsApp Business.')}catch{preguntar(`<h2>Copia este mensaje</h2><p>${esc(bienvenida())}</p>`,()=>{})}},
-  tarde:(b,c)=>preguntar(`<h2>¿Ya viste los ${usd(c.abono_requerido)} en tu cuenta?</h2><p>El tiempo ya pasó, pero si la hora sigue libre, la cita de ${esc(c.clientas.nombre)} quedará confirmada.</p>`,()=>hacer(async()=>{await cambiar(c.id,{estado:'apartada',vence_en:new Date(Date.now()+6e5).toISOString()});await cobrar(c)},'Cita confirmada.')),
+  tarde:(b,c)=>preguntar(`<h2>¿Ya viste los ${usd(c.abono_requerido)} en tu cuenta?</h2><p>El tiempo ya pasó, pero si la hora sigue libre, la cita de ${esc(c.clientas.nombre)} quedará confirmada.</p>`,()=>hacer(async()=>{await cambiar(c.id,{estado:'apartada',vence_en:new Date(Date.now()+6e5).toISOString()});await cobrar(c);await avisarCita(c)})),
   activar,volver:login,
   reintentar:iniciar
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a],[data-v]');if(!b)return;
-  if(b.dataset.v){vista=b.dataset.v;scrollTo(0,0);return pintar()}
+  if(b.dataset.v){vista=b.dataset.v;scrollTo(0,0);pintar();if(vista=='ajustes')agente({accion:'estado'}).catch(()=>null).then(j=>{claves=j||{};if(vista=='ajustes'&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName))pintar()});return}
   A[b.dataset.a](b,D?.citas.find(c=>c.id==b.dataset.id))});
 document.addEventListener('input',e=>{const t=e.target;if(t.id=='nn')N.nombre=t.value;if(t.id=='nt')N.tel=t.value;if(t.id=='np')N.pago=t.checked});
 document.addEventListener('change',e=>{if(e.target.id=='nd'){N.dia=e.target.value;pintar()}});
-const refrescar=async()=>{if(!D||ocupado||document.hidden||$('#dlg').open)return;try{await cargar();if(vista=='agenda'||vista=='abonos')pintar()}catch{}};
+const refrescar=async()=>{if(!D||ocupado||document.hidden||$('#dlg').open)return;try{await cargar();if(vista!='nueva'&&vista!='ajustes')pintar()}catch{}};
 setInterval(refrescar,60000);document.addEventListener('visibilitychange',refrescar);
 iniciar();
 </script>
