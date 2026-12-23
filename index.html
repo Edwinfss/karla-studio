@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Karla Studio">
+<meta name="theme-color" content="#f6f2f4">
+<title>Karla Studio</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
+<style>
+:root{color-scheme:light;--fondo:#f6f2f4;--papel:#fff;--tinta:#2d1822;--suave:#735d68;--linea:#e4d9de;--marca:#9c1f4d;--claro:#f8e3eb;--ok:#1d6b4a;--okc:#dff1e8;--av:#875300;--avc:#fbedd2}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom))}
+h1{font-size:28px;line-height:1.15;margin:0 0 16px;letter-spacing:-.02em}
+h2{font-size:18px;margin:26px 0 10px}
+p{margin:6px 0}.suave{color:var(--suave)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--linea);background:var(--papel);padding:9px 14px;font-weight:600}
+button:disabled{opacity:.5}
+button.p{background:var(--marca);border-color:var(--marca);color:#fff}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #dd8eac;outline-offset:2px}
+label{display:block;font-weight:600;margin:16px 0 6px}
+input:not([type=checkbox]){width:100%;min-width:0;min-height:46px;border:1px solid var(--linea);border-radius:10px;background:var(--papel);padding:10px 12px;-webkit-appearance:none}
+.dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:10px 0 18px}
+.dias button{padding:7px 0;line-height:1.2;font-size:13px;background:none;border-color:transparent;position:relative}
+.dias b{display:block;font-size:18px}
+.dias button.on{background:var(--marca);color:#fff}
+.dias button.hay::after{content:"";position:absolute;bottom:3px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:currentColor}
+.fila{display:flex;gap:8px;align-items:center}.fila>*{flex:1}.fila>.c{flex:0 0 48px;padding:0}
+.cita{background:var(--papel);border:1px solid var(--linea);border-radius:14px;padding:14px;margin-bottom:10px}
+.cab{display:flex;justify-content:space-between;gap:10px;align-items:start}
+.hora{font-weight:700;font-variant-numeric:tabular-nums}
+.nom{font-size:18px;font-weight:700;overflow-wrap:anywhere}
+.est{font-size:13px;font-weight:600;border-radius:6px;padding:3px 8px;background:var(--fondo);white-space:nowrap}
+.est.confirmada,.est.completada{background:var(--okc);color:var(--ok)}.est.apartada,.est.por_verificar{background:var(--avc);color:var(--av)}
+.acc{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.acc>*{flex:1 1 auto}
+a.b{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--linea);border-radius:10px;padding:9px 14px;font-weight:600;color:var(--tinta);text-decoration:none}
+.ops{display:flex;flex-wrap:wrap;gap:8px}
+.ops button{font-weight:500}.ops button.on{background:var(--claro);border-color:var(--marca);color:var(--marca);font-weight:700}
+.chk{display:flex;gap:10px;align-items:center;font-weight:500;min-height:44px}.chk input{width:22px;height:22px;accent-color:var(--marca)}
+.lis{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--linea)}
+.lis span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+nav{position:fixed;inset:auto 0 0;background:var(--papel);border-top:1px solid var(--linea);padding:6px 8px calc(6px + env(safe-area-inset-bottom));display:flex;justify-content:center}
+nav button{flex:1;max-width:140px;border:0;background:none;color:var(--suave);font-size:14px;padding:8px 2px}
+nav button.on{color:var(--marca);background:var(--claro)}
+#num{background:var(--marca);color:#fff;border-radius:9px;padding:0 6px;font-size:12px;margin-left:4px}
+#msg{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:528px;margin:auto;background:var(--tinta);color:#fff;padding:12px 16px;border-radius:10px;z-index:9}
+dialog{border:0;border-radius:16px;padding:20px;width:min(420px,calc(100vw - 32px));color:inherit}
+dialog::backdrop{background:#2d182299}
+</style>
+</head>
+<body>
+<main id="app"><p class="suave">Cargando…</p></main>
+<nav id="nav" hidden>
+<button data-v="agenda">Agenda</button><button data-v="abonos">Abonos<span id="num" hidden></span></button><button data-v="nueva">Nueva cita</button><button data-v="ajustes">Precios</button>
+</nav>
+<div id="msg" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+<script>
+const TZ='America/Guayaquil',ACT=['apartada','por_verificar','confirmada'];
+const db=supabase.createClient('https://evkldneuxwxgmpfrfgqr.supabase.co','sb_publishable_7aKOX-T8UdBp3bOz2HozjA_sILayO12');
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const usd=n=>'$'+Number(n).toFixed(2).replace('.00','');
+const diaDe=t=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t));
+const horaDe=t=>new Intl.DateTimeFormat('es-EC',{timeZone:TZ,hour:'numeric',minute:'2-digit',hour12:true}).format(new Date(t));
+const largo=d=>new Intl.DateTimeFormat('es-EC',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'}).format(new Date(d+'T12:00Z'));
+const mas=(d,n)=>{const x=new Date(d+'T12:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const dow=d=>new Date(d+'T12:00Z').getUTCDay(),lunes=d=>mas(d,-((dow(d)+6)%7));
+const inst=(d,h)=>new Date(`${d}T${h}-05:00`);
+const precio=s=>s.precio_max?`${usd(s.precio)} a ${usd(s.precio_max)}`:usd(s.precio);
+const EST={apartada:'Falta el abono',por_verificar:'Revisar abono',confirmada:'Confirmada',completada:'Atendida',no_asistio:'No asistió',cancelada:'Cancelada',vencida:'Vencida'};
+let vista='agenda',dia=diaDe(Date.now()),D=null,ocupado=false;
+let N={serv:[],dia:null,hora:null,nombre:'',tel:'',pago:false};
+
+function aviso(t){const m=$('#msg');m.textContent=t;m.hidden=false;clearTimeout(aviso.t);aviso.t=setTimeout(()=>m.hidden=true,4500)}
+async function q(p){const {data,error}=await p;if(error)throw error;return data}
+async function cargar(){
+  await q(db.rpc('liberar_vencidas'));
+  const desde=inst(mas(lunes(dia<diaDe(Date.now())?dia:diaDe(Date.now())),-7),'00:00:00').toISOString();
+  const [citas,servicios,horarios,bloqueos,conf]=await Promise.all([
+    q(db.from('citas').select('*,clientas(nombre,telefono),servicios(nombre,precio_max),abonos(id,monto,estado,comprobante)').gte('inicio',desde).order('inicio')),
+    q(db.from('servicios').select('*').eq('activo',true).order('id')),
+    q(db.from('horarios').select('*')),
+    q(db.from('bloqueos').select('*').gte('fin',new Date().toISOString()).order('inicio')),
+    q(db.from('configuracion').select('*').single())]);
+  D={citas,servicios,horarios,bloqueos,conf};
+}
+async function hacer(f,ok){
+  if(ocupado)return;ocupado=true;
+  try{await f();if(ok)aviso(ok)}catch(e){aviso(/fetch|network/i.test(e.message)?'Sin conexión. Intenta de nuevo.':e.message)}
+  try{await cargar()}catch(e){aviso('No se pudo actualizar. Revisa tu internet.')}
+  ocupado=false;pintar();
+}
+const pend=()=>D.citas.filter(c=>c.estado=='apartada'||c.estado=='por_verificar');
+const abonado=c=>c.abonos.filter(a=>a.estado=='verificado').reduce((s,a)=>s+Number(a.monto),0);
+
+function tarjeta(c,conDia){
+  const ab=abonado(c),mx=c.estado!='completada'&&c.servicios.precio_max;
+  const pr=mx?`${usd(c.precio)} a ${usd(mx)}`:usd(c.precio);
+  const saldo=mx?`${usd(c.precio-ab)} a ${usd(mx-ab)}`:usd(c.precio-ab);
+  const tel=String(c.clientas.telefono).replace(/\D/g,'');
+  let b='';
+  if(c.estado=='apartada')b=`<button class="p" data-a="recibi" data-id="${c.id}">Recibí los ${usd(c.abono_requerido)}</button><button data-a="cancelar" data-id="${c.id}">Cancelar</button>`;
+  if(c.estado=='por_verificar')b=`<button class="p" data-a="verificar" data-id="${c.id}">Sí llegó, confirmar</button><button data-a="rechazar" data-id="${c.id}">No llegó</button>`;
+  if(c.estado=='confirmada'){
+    b=`<button class="p" data-a="atendida" data-id="${c.id}">Atendida</button>`;
+    b+=new Date(c.inicio)<new Date()?`<button data-a="falto" data-id="${c.id}">No asistió</button>`:`<button data-a="cancelar" data-id="${c.id}">Cancelar</button>`;
+    const z=t=>new Date(t).toISOString().replace(/[-:]|\.\d+/g,'');
+    const u='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:`${c.servicios.nombre} - ${c.clientas.nombre||tel}`,dates:z(c.inicio)+'/'+z(c.fin),details:'Karla Studio'});
+    b+=`<a class="b" target="_blank" rel="noopener" href="${esc(u)}">Al calendario</a>`;
+  }
+  return `<article class="cita"><div class="cab"><span class="hora">${conDia?esc(largo(diaDe(c.inicio)))+', ':''}${horaDe(c.inicio)} a ${horaDe(c.fin)}</span><span class="est ${c.estado}">${EST[c.estado]}</span></div>
+  <p class="nom">${esc(c.clientas.nombre||'Sin nombre')}</p><p>${esc(c.servicios.nombre)}, ${pr}</p>
+  <p class="suave">${c.estado=='apartada'?`Se libera a las ${horaDe(c.vence_en)}`:c.estado=='confirmada'?`Abonó ${usd(ab)}. Falta cobrar ${saldo}`:''}</p>
+  <div class="acc">${b}<a class="b" target="_blank" rel="noopener" href="https://wa.me/${tel}">WhatsApp</a></div></article>`;
+}
+function vAgenda(){
+  const l=lunes(dia),viv=D.citas.filter(c=>c.estado!='cancelada'&&c.estado!='vencida'),hoy=viv.filter(c=>diaDe(c.inicio)==dia);
+  let s=`<h1>${esc(largo(dia))}</h1><div class="fila"><button class="c" data-a="sem" data-n="-7" aria-label="Semana anterior">‹</button><button data-a="hoy">Hoy</button><button class="c" data-a="sem" data-n="7" aria-label="Semana siguiente">›</button></div><div class="dias">`;
+  for(let i=0;i<7;i++){const d=mas(l,i);s+=`<button data-a="dia" data-d="${d}" class="${d==dia?'on':''} ${viv.some(c=>diaDe(c.inicio)==d)?'hay':''}" aria-label="${esc(largo(d))}">${'LMMJVSD'[i]}<b>${+d.slice(8)}</b></button>`}
+  s+='</div>';
+  return s+(hoy.length?hoy.map(c=>tarjeta(c)).join(''):`<p class="suave">No hay citas este día.</p><button class="p" data-a="nuevaDia">Agendar una cita</button>`);
+}
+function vAbonos(){
+  const p=pend().sort((a,b)=>(a.estado=='apartada')-(b.estado=='apartada'));
+  return `<h1>Abonos por confirmar</h1><p class="suave">Revisa primero en tu banco que el dinero llegó. Sin eso, la cita no queda confirmada.</p><br>`+(p.map(c=>tarjeta(c,true)).join('')||'<p>No tienes abonos pendientes.</p>');
+}
+const elegidos=()=>N.serv.map(id=>D.servicios.find(s=>s.id==id)).filter(Boolean);
+function libres(){
+  const dur=elegidos().reduce((s,x)=>s+x.duracion_min,0),r=[];if(!dur||!N.dia)return r;
+  const oc=[...D.citas.filter(c=>ACT.includes(c.estado)),...D.bloqueos].map(x=>[+new Date(x.inicio),+new Date(x.fin)]);
+  for(const h of D.horarios.filter(h=>h.dia_semana==dow(N.dia))){
+    const fin=+inst(N.dia,h.cierra);
+    for(let t=+inst(N.dia,h.abre);t+dur*6e4<=fin;t+=15*6e4)if(t>Date.now()&&!oc.some(([a,b])=>a<t+dur*6e4&&b>t))r.push(t);
+  }
+  return r.sort((a,b)=>a-b);
+}
+function vNueva(){
+  const g={};D.servicios.forEach(s=>(g[s.categoria]??=[]).push(s));
+  const e=elegidos(),ls=libres(),ab=D.conf.abono_minimo*e.length;if(!ls.includes(N.hora))N.hora=null;
+  return `<h1>Nueva cita</h1>`+Object.entries(g).map(([k,v])=>`<label>${esc(k)}</label><div class="ops">${v.map(s=>`<button data-a="serv" data-id="${s.id}" aria-pressed="${N.serv.includes(s.id)}" class="${N.serv.includes(s.id)?'on':''}">${esc(s.nombre)} ${precio(s)}</button>`).join('')}</div>`).join('')+
+  `<label for="nd">Día</label><input type="date" id="nd" min="${diaDe(Date.now())}" value="${N.dia||''}">
+  <label>Hora</label>${!e.length||!N.dia?'<p class="suave">Elige servicio y día para ver las horas libres.</p>':ls.length?`<div class="ops">${ls.map(t=>`<button data-a="hora" data-t="${t}" aria-pressed="${t==N.hora}" class="${t==N.hora?'on':''}">${horaDe(t)}</button>`).join('')}</div>`:'<p class="suave">No hay horas libres ese día. Prueba con otro.</p>'}
+  <label for="nn">Nombre de la clienta</label><input id="nn" autocomplete="off" value="${esc(N.nombre)}">
+  <label for="nt">WhatsApp</label><input id="nt" type="tel" autocomplete="off" placeholder="09XXXXXXXX" value="${esc(N.tel)}">
+  <label class="chk"><input type="checkbox" id="np" ${N.pago?'checked':''}> Ya recibí el abono${e.length?' de '+usd(ab):''}</label>
+  <p class="suave">Sin abono, la hora queda apartada solo ${D.conf.minutos_apartado} minutos.</p><br><button class="p" style="width:100%" data-a="guardar">Guardar cita</button>`;
+}
+function vAjustes(){
+  return `<h1>Precios y días libres</h1>${D.servicios.map(s=>`<div class="lis"><span>${esc(s.nombre)}<br><small class="suave">${s.duracion_min} min</small></span><span>${precio(s)} <button data-a="editar" data-id="${s.id}">Cambiar</button></span></div>`).join('')}
+  <h2>Días que no atiendes</h2>${D.bloqueos.map(b=>`<div class="lis"><span>${esc(largo(diaDe(b.inicio)))}</span><button data-a="quitar" data-id="${b.id}">Quitar</button></div>`).join('')||'<p class="suave">No has marcado ninguno.</p>'}
+  <label for="bd">Marcar un día libre</label><div class="fila"><input type="date" id="bd" min="${diaDe(Date.now())}"><button data-a="bloquear">Marcar</button></div>
+  <br><br><button data-a="salir">Cerrar sesión</button>`;
+}
+function pintar(){
+  $('#nav').hidden=false;const n=pend().length;$('#num').hidden=!n;$('#num').textContent=n;
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==vista));
+  app.innerHTML={agenda:vAgenda,abonos:vAbonos,nueva:vNueva,ajustes:vAjustes}[vista]();
+}
+function login(){
+  D=null;$('#nav').hidden=true;
+  app.innerHTML=`<form id="fl"><h1>Karla Studio</h1><p class="suave">Entra para ver tus citas.</p><label for="le">Correo</label><input id="le" type="email" autocomplete="username" required><label for="lc">Contraseña</label><input id="lc" type="password" autocomplete="current-password" required><br><br><button class="p" style="width:100%">Entrar</button></form>`;
+  $('#fl').onsubmit=async e=>{e.preventDefault();const b=e.submitter||$('#fl button');b.disabled=true;
+    try{const {error}=await db.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lc').value});
+      if(error)aviso(/invalid/i.test(error.message)?'Correo o contraseña incorrectos.':'No se pudo entrar. Revisa tu internet.');else await iniciar()}
+    finally{b.disabled=false}};
+}
+async function iniciar(){
+  try{
+    const {data:{session}}=await db.auth.getSession();if(!session)return login();
+    const ad=await q(db.from('administradoras').select('user_id'));
+    if(!ad.length){$('#nav').hidden=true;app.innerHTML='<h1>Falta activar tu cuenta</h1><p>Tu usuario existe, pero todavía no tiene permiso para ver las citas.</p><br><button data-a="salir">Cerrar sesión</button>';return}
+    await cargar();pintar();
+  }catch(e){app.innerHTML='<h1>No se pudo cargar</h1><p>Revisa tu internet.</p><br><button class="p" data-a="reintentar">Reintentar</button>'}
+}
+function preguntar(html,ok){
+  const d=$('#dlg');d.innerHTML=`<form method="dialog">${html}<div class="acc"><button value="no" formnovalidate>Volver</button><button class="p" value="si">Aceptar</button></div></form>`;
+  d.returnValue='';d.onclose=()=>{if(d.returnValue=='si')ok(d)};d.showModal();
+}
+const cambiar=(id,v)=>q(db.from('citas').update(v).eq('id',id));
+const num=x=>Number(String(x).replace(',','.'));
+async function guardar(){
+  const e=elegidos();let tel=N.tel.replace(/\D/g,'');if(/^0\d{9}$/.test(tel))tel='593'+tel.slice(1);
+  if(!e.length)return aviso('Elige al menos un servicio.');if(!N.hora)return aviso('Elige el día y la hora.');
+  if(!N.nombre.trim())return aviso('Escribe el nombre de la clienta.');if(!/^\d{10,15}$/.test(tel))return aviso('Revisa el número de WhatsApp.');
+  hacer(async()=>{
+    const cl=await q(db.from('clientas').upsert({telefono:tel,nombre:N.nombre.trim()},{onConflict:'telefono'}).select().single());
+    const hechas=[];let t=N.hora;
+    try{for(const s of e){const c=await q(db.rpc('apartar_cita',{p_clienta_id:cl.id,p_servicio_id:s.id,p_inicio:new Date(t).toISOString()}));hechas.push(c);t+=s.duracion_min*6e4}}
+    catch(x){for(const c of hechas)await cambiar(c.id,{estado:'cancelada'});throw x}
+    dia=diaDe(N.hora);const pago=N.pago;N={serv:[],dia:null,hora:null,nombre:'',tel:'',pago:false};vista='agenda';
+    if(pago)for(const c of hechas)await cobrar(c);
+  },'Cita guardada.');
+}
+async function cobrar(c){const a=await q(db.rpc('registrar_comprobante',{p_cita_id:c.id,p_monto:c.abono_requerido,p_comprobante:'Registrado por Karla'}));await q(db.rpc('confirmar_abono',{p_abono_id:a}))}
+const A={
+  dia:b=>{dia=b.dataset.d;pintar()},
+  sem:b=>{dia=mas(dia,+b.dataset.n);hacer(async()=>{})},
+  hoy:()=>{dia=diaDe(Date.now());hacer(async()=>{})},
+  nuevaDia:()=>{N.dia=dia<diaDe(Date.now())?null:dia;vista='nueva';pintar()},
+  serv:b=>{const i=+b.dataset.id;N.serv=N.serv.includes(i)?N.serv.filter(x=>x!=i):[...N.serv,i];pintar()},
+  hora:b=>{N.hora=+b.dataset.t;pintar()},
+  guardar,
+  recibi:(b,c)=>preguntar(`<h2>¿Ya viste los ${usd(c.abono_requerido)} en tu cuenta?</h2><p>La cita de ${esc(c.clientas.nombre)} quedará confirmada.</p>`,()=>hacer(()=>cobrar(c),'Cita confirmada.')),
+  verificar:(b,c)=>preguntar(`<h2>¿Ya viste el dinero en tu cuenta?</h2><p>La cita de ${esc(c.clientas.nombre)} quedará confirmada.</p>`,()=>hacer(()=>q(db.rpc('confirmar_abono',{p_abono_id:c.abonos.find(a=>a.estado=='pendiente').id})),'Cita confirmada.')),
+  rechazar:(b,c)=>preguntar(`<h2>¿El dinero no llegó?</h2><p>La cita se cancela y la hora queda libre.</p>`,()=>hacer(()=>q(db.rpc('rechazar_abono',{p_abono_id:c.abonos.find(a=>a.estado=='pendiente').id})),'La hora quedó libre.')),
+  cancelar:(b,c)=>preguntar(`<h2>¿Cancelar esta cita?</h2><p>La hora queda libre.${abonado(c)?` La clienta pierde el abono de ${usd(abonado(c))}.`:''}</p>`,()=>hacer(()=>cambiar(c.id,{estado:'cancelada'}),'Cita cancelada.')),
+  falto:(b,c)=>preguntar(`<h2>¿La clienta no asistió?</h2><p>Pierde el abono de ${usd(abonado(c))}.</p>`,()=>hacer(()=>cambiar(c.id,{estado:'no_asistio'}),'Guardado.')),
+  atendida:(b,c)=>preguntar(`<h2>Precio final</h2><p>Escribe el precio total. Ya abonó ${usd(abonado(c))}.</p><label for="pf">Precio total</label><input id="pf" inputmode="decimal" value="${c.precio}">`,d=>{const p=num(d.querySelector('#pf').value);if(!(p>=abonado(c)))return aviso('Revisa el precio.');hacer(()=>cambiar(c.id,{estado:'completada',precio:p}),`Listo. Cobra ${usd(p-abonado(c))}.`)}),
+  editar:b=>{const s=D.servicios.find(x=>x.id==b.dataset.id);preguntar(`<h2>${esc(s.nombre)}</h2><label for="e1">Precio</label><input id="e1" inputmode="decimal" value="${s.precio}"><label for="e2">Precio máximo, si varía</label><input id="e2" inputmode="decimal" value="${s.precio_max??''}"><label for="e3">Minutos</label><input id="e3" inputmode="numeric" value="${s.duracion_min}">`,d=>{
+    const p=num(d.querySelector('#e1').value),m=d.querySelector('#e2').value.trim()?num(d.querySelector('#e2').value):null,t=num(d.querySelector('#e3').value);
+    if(!(p>0)||(m!==null&&!(m>=p))||!(Number.isInteger(t)&&t>0))return aviso('Revisa los datos.');
+    hacer(()=>q(db.from('servicios').update({precio:p,precio_max:m,duracion_min:t}).eq('id',s.id)),'Servicio actualizado.')})},
+  bloquear:()=>{const d=$('#bd').value;if(!d)return aviso('Elige un día.');const n=D.citas.filter(c=>ACT.includes(c.estado)&&diaDe(c.inicio)==d).length;
+    hacer(()=>q(db.from('bloqueos').insert({inicio:inst(d,'00:00:00').toISOString(),fin:inst(mas(d,1),'00:00:00').toISOString(),motivo:'Día libre'})),n?`Marcado. Ojo: ese día ya tienes ${n} cita(s).`:'Día libre marcado.')},
+  quitar:b=>hacer(()=>q(db.from('bloqueos').delete().eq('id',b.dataset.id)),'Quitado.'),
+  salir:async()=>{await db.auth.signOut();login()},
+  reintentar:iniciar
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a],[data-v]');if(!b)return;
+  if(b.dataset.v){vista=b.dataset.v;scrollTo(0,0);return pintar()}
+  A[b.dataset.a](b,D?.citas.find(c=>c.id==b.dataset.id))});
+document.addEventListener('input',e=>{const t=e.target;if(t.id=='nn')N.nombre=t.value;if(t.id=='nt')N.tel=t.value;if(t.id=='np')N.pago=t.checked});
+document.addEventListener('change',e=>{if(e.target.id=='nd'){N.dia=e.target.value;pintar()}});
+const refrescar=async()=>{if(!D||ocupado||document.hidden||$('#dlg').open)return;try{await cargar();if(vista=='agenda'||vista=='abonos')pintar()}catch{}};
+setInterval(refrescar,60000);document.addEventListener('visibilitychange',refrescar);
+iniciar();
+</script>
+</body>
+</html>
