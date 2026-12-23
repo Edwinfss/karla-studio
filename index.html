@@ -172,6 +172,7 @@ function vChats(){
 function vAgente(){
   const m=D.conf.agente_modo;
   return `<h2>Asistente de WhatsApp</h2><p class="suave">${claves?`Clave de Claude: ${claves.claude?'lista':'falta'}. Conexión con YCloud: ${claves.ycloud?'lista':'falta'}.`:'Revisando la conexión…'}</p>
+  <div class="acc" style="margin:0 0 14px"><button data-a="clave" data-n="ANTHROPIC_API_KEY">Poner clave de Claude</button><button data-a="clave" data-n="YCLOUD_API_KEY">Poner clave de YCloud</button><button data-a="clave" data-n="YCLOUD_WEBHOOK_SECRET">Poner secreto del webhook</button></div>
   <div class="ops">${Object.entries(MODOS).map(([k,v])=>`<button data-a="modo" data-m="${k}" aria-pressed="${k==m}" class="${k==m?'on':''}">${v}</button>`).join('')}</div>
   <label for="np1">Números de prueba, separados por coma</label><input id="np1" type="text" inputmode="tel" value="${esc(D.conf.numeros_prueba.join(', '))}"><div class="acc"><button data-a="numeros">Guardar números</button></div>
   <h2>Probar el asistente</h2><p class="suave">Escríbele como si fueras una clienta. No se envía nada por WhatsApp.</p>
@@ -270,6 +271,8 @@ const A={
   chatOff:b=>hacer(()=>q(db.from('conversaciones').update({silenciada:true,atencion:null}).eq('telefono',b.dataset.t)),'El asistente no responderá en este chat.'),
   modo:b=>{const m=b.dataset.m;if(m==D.conf.agente_modo)return;const f=()=>hacer(()=>q(db.from('configuracion').update({agente_modo:m}).eq('id',true)),'Asistente: '+MODOS[m]+'.');
     if(m=='activo')preguntar('<h2>¿Activarlo con todas?</h2><p>Responderá a cualquiera que escriba a este número. En los chats de familia o amistades, marca antes "No responder aquí".</p>',f);else f()},
+  clave:b=>preguntar(`<h2>${esc(b.textContent)}</h2><p>Pégala aquí. Se guarda cifrada y no se vuelve a mostrar.</p><label for="kv">Clave</label><input id="kv" type="password" autocomplete="off">`,async d=>{const valor=d.querySelector('#kv').value.trim();d.innerHTML='';if(!valor)return aviso('No pegaste ninguna clave.');aviso('Guardando…');
+    try{await agente({accion:'guardar_clave',nombre:b.dataset.n,valor});claves=await agente({accion:'estado'});if(vista=='ajustes')pintar();aviso('Clave guardada.')}catch(e){aviso(e.message)}}),
   numeros:()=>{const l=$('#np1').value.split(',').map(x=>x.replace(/\D/g,'')).filter(Boolean).map(x=>/^0\d{9}$/.test(x)?'593'+x.slice(1):x);if(l.some(x=>!/^\d{10,15}$/.test(x)))return aviso('Revisa los números.');hacer(()=>q(db.from('configuracion').update({numeros_prueba:l}).eq('id',true)),'Números guardados.')},
   probar:async b=>{const t=$('#ct').value.trim();if(!t||b.disabled)return;charla.push({yo:true,t});b.disabled=true;$('#ct').value='';$('#ch').insertAdjacentHTML('beforeend',`<p class="glo yo">${esc(t)}</p><p class="glo suave" id="esc">Escribiendo…</p>`);
     try{const j=await agente({accion:'probar',texto:t});charla.push({t:j.texto||'('+j.nota+')'})}catch(e){charla.push({t:'('+e.message+')'})}

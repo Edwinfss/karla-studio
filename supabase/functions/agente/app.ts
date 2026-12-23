@@ -3,8 +3,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 // Agente de WhatsApp de Karla Studio.
 //  - YCloud entrega los mensajes aqui (se verifica su firma).
 //  - La app de Karla usa "probar", "reiniciar", "avisar" y "estado" con su sesion.
-// Las claves viven en los secretos de Supabase, nunca en este archivo.
-const env = (k: string) => Deno.env.get(k) ?? '';
+// Las claves viven cifradas en Supabase (Vault o secretos), nunca en este archivo.
+const NOMBRES = ['ANTHROPIC_API_KEY', 'YCLOUD_API_KEY', 'YCLOUD_WEBHOOK_SECRET'];
+let claves: Record<string, string> = {}, leidas = 0;
+const env = (k: string) => claves[k] || (Deno.env.get(k) ?? '');
 const CLAUDE = env('CLAUDE_URL') || 'https://api.anthropic.com';
 const YCLOUD = env('YCLOUD_URL') || 'https://api.ycloud.com';
 const ESPERA = Number(env('ESPERA_MS') || 5000);
@@ -22,6 +24,12 @@ async function rpc(n: string, p: Record<string, unknown>) {
   const { data, error } = await db.rpc(n, p);
   if (error) throw Object.assign(new Error(error.message), { code: error.code });
   return data as any;
+}
+
+async function cargarClaves() {
+  if (Date.now() - leidas < 60000) return;
+  claves = (await rpc('leer_claves', {})) ?? {};
+  leidas = Date.now();
 }
 
 /* ---------- YCloud ---------- */
@@ -240,6 +248,20 @@ async function acciones(req: Request) {
   if (!(await admin(req))) return resp(401, { error: 'Vuelve a entrar en la app.' });
   const d = await req.json().catch(() => ({}));
   if (d.accion === 'estado') return resp(200, { claude: !!env('ANTHROPIC_API_KEY'), ycloud: !!env('YCLOUD_API_KEY') && !!env('YCLOUD_WEBHOOK_SECRET') });
+  if (d.accion === 'guardar_clave') { // solo se escribe; nunca se devuelve
+    const v = String(d.valor ?? '').trim();
+    if (!NOMBRES.includes(d.nombre)) return resp(400, { error: 'Clave desconocida.' });
+    if (!/^[\x21-\x7e]{10,400}$/.test(v)) return resp(400, { error: 'La clave no parece completa. Cópiala otra vez.' });
+    if (d.nombre === 'ANTHROPIC_API_KEY') {
+      const x = await fetch(`${CLAUDE}/v1/models?limit=1`, { headers: { 'x-api-key': v, 'anthropic-version': '2026-10-21' }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+      await x?.body?.cancel();
+      if (!x) return resp(502, { error: 'No se pudo comprobar la clave. Intenta de nuevo.' });
+      if (x.status === 401) return resp(400, { error: 'Claude dice que esa clave no es válida. Cópiala otra vez.' });
+    }
+    await rpc('guardar_clave', { p_nombre: d.nombre, p_valor: v });
+    leidas = 0;
+    return resp(200, { ok: true });
+  }
   if (d.accion === 'reiniciar') {
     await rpc('agente_cancelar_sin_abono', { p_tel: TEL_PRUEBA });
     const { error } = await db.from('conversaciones').delete().eq('telefono', TEL_PRUEBA);
@@ -286,6 +308,6 @@ async function acciones(req: Request) {
 export async function manejar(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return resp(405, { error: 'Método no permitido' });
-  try { return req.headers.has('YCloud-Signature') ? await webhook(req) : await acciones(req); }
+  try { await cargarClaves(); return req.headers.has('YCloud-Signature') ? await webhook(req) : await acciones(req); }
   catch (e: any) { console.error('error', e.message); return resp(500, { error: 'Error interno' }); }
 }
