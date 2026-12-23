@@ -61,7 +61,8 @@ dialog::backdrop{background:#2d182299}
 <dialog id="dlg"></dialog>
 <script>
 const TZ='America/Guayaquil',ACT=['apartada','por_verificar','confirmada'];
-const db=supabase.createClient('https://evkldneuxwxgmpfrfgqr.supabase.co','sb_publishable_7aKOX-T8UdBp3bOz2HozjA_sILayO12');
+const URL_DB='https://evkldneuxwxgmpfrfgqr.supabase.co',CLAVE='sb_publishable_7aKOX-T8UdBp3bOz2HozjA_sILayO12';
+const db=supabase.createClient(URL_DB,CLAVE);
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const usd=n=>'$'+Number(n).toFixed(2).replace('.00','');
@@ -163,11 +164,24 @@ function pintar(){
 }
 function login(){
   D=null;$('#nav').hidden=true;
-  app.innerHTML=`<form id="fl"><h1>Karla Studio</h1><p class="suave">Entra para ver tus citas.</p><label for="le">Correo</label><input id="le" type="email" autocomplete="username" required><label for="lc">Contraseña</label><input id="lc" type="password" autocomplete="current-password" required><br><br><button class="p" style="width:100%">Entrar</button></form>`;
+  app.innerHTML=`<form id="fl"><h1>Karla Studio</h1><p class="suave">Entra para ver tus citas.</p><label for="le">Correo</label><input id="le" type="email" autocomplete="username" required><label for="lc">Contraseña</label><input id="lc" type="password" autocomplete="current-password" required><br><br><button class="p" style="width:100%">Entrar</button></form><br><button style="width:100%" data-a="activar">Es mi primera vez: crear contraseña</button>`;
   $('#fl').onsubmit=async e=>{e.preventDefault();const b=e.submitter||$('#fl button');b.disabled=true;
     try{const {error}=await db.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lc').value});
       if(error)aviso(/invalid/i.test(error.message)?'Correo o contraseña incorrectos.':'No se pudo entrar. Revisa tu internet.');else await iniciar()}
     finally{b.disabled=false}};
+}
+function activar(){
+  D=null;$('#nav').hidden=true;
+  app.innerHTML=`<form id="fa"><h1>Crea tu contraseña</h1><p class="suave">Solo se hace una vez, con el código de activación.</p><label for="ae">Correo</label><input id="ae" type="email" autocomplete="username" required><label for="ac">Código de activación</label><input id="ac" autocomplete="off" autocapitalize="characters" required><label for="a1">Contraseña nueva</label><input id="a1" type="password" autocomplete="new-password" minlength="12" required><p class="suave">Mínimo 12 caracteres. No uses la de tu Gmail.</p><label for="a2">Repite la contraseña</label><input id="a2" type="password" autocomplete="new-password" required><br><br><button class="p" style="width:100%">Crear y entrar</button></form><br><button style="width:100%" data-a="volver">Volver</button>`;
+  $('#fa').onsubmit=async e=>{e.preventDefault();const b=$('#fa button'),email=$('#ae').value.trim(),password=$('#a1').value;
+    if(password!==$('#a2').value)return aviso('Las contraseñas no son iguales.');
+    b.disabled=true;
+    try{
+      const res=await fetch(URL_DB+'/functions/v1/activar-cuenta',{method:'POST',headers:{'Content-Type':'application/json',apikey:CLAVE},body:JSON.stringify({email,codigo:$('#ac').value.trim(),password})});
+      const j=await res.json().catch(()=>({}));if(!res.ok)return aviso(j.error||'No se pudo crear la cuenta.');
+      const {error}=await db.auth.signInWithPassword({email,password});
+      if(error){login();aviso('Cuenta creada. Entra con tu contraseña.')}else await iniciar();
+    }catch{aviso('Sin conexión. Intenta de nuevo.')}finally{b.disabled=false}};
 }
 async function iniciar(){
   try{
@@ -219,6 +233,7 @@ const A={
     hacer(()=>q(db.from('bloqueos').insert({inicio:inst(d,'00:00:00').toISOString(),fin:inst(mas(d,1),'00:00:00').toISOString(),motivo:'Día libre'})),n?`Marcado. Ojo: ese día ya tienes ${n} cita(s).`:'Día libre marcado.')},
   quitar:b=>hacer(()=>q(db.from('bloqueos').delete().eq('id',b.dataset.id)),'Quitado.'),
   salir:async()=>{await db.auth.signOut();login()},
+  activar,volver:login,
   reintentar:iniciar
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a],[data-v]');if(!b)return;
